@@ -3400,6 +3400,7 @@ const INITIAL_CERT_EMPLOYEES = [
 ];
 
 let certEmployees = [];
+let certArchivedEmployees = [];
 let certAuditLogs = [];
 let certTableTitle = "Certyfikaty i terminy";
 let currentCertView = 'table';
@@ -3408,7 +3409,10 @@ let currentCertProfession = '';
 let certSearchQuery = '';
 let editingCertEmpId = null;
 let editingQuickProfEmpId = null;
+let pendingDeleteOrArchiveEmpId = null;
+let editingArchiveDateEmpId = null;
 let certUnsub = null;
+let certArchiveUnsub = null;
 let certTitleUnsub = null;
 let certAuditUnsub = null;
 
@@ -3635,6 +3639,29 @@ function initCertificatesSync() {
         console.error("Błąd synchronizacji certyfikatów:", err);
     });
 
+    // Listen for archived employees
+    if (certArchiveUnsub) certArchiveUnsub();
+    certArchiveUnsub = db.collection('cert_archived_employees').orderBy('leftDate', 'desc').onSnapshot(snapshot => {
+        certArchivedEmployees = [];
+        snapshot.forEach(doc => {
+            certArchivedEmployees.push({ id: doc.id, ...doc.data() });
+        });
+
+        const archBadge = document.getElementById('certArchiveCountBadge');
+        if (archBadge) archBadge.textContent = certArchivedEmployees.length;
+
+        const archTag = document.getElementById('certArchiveCountTag');
+        if (archTag) {
+            archTag.textContent = `${certArchivedEmployees.length} ${certArchivedEmployees.length === 1 ? 'w archiwum' : 'w archiwum'}`;
+        }
+
+        if (currentCertView === 'archive') {
+            renderCertArchive();
+        }
+    }, err => {
+        console.error("Błąd synchronizacji archiwum:", err);
+    });
+
     // Listen for audit if admin
     if (currentUser === 'Admin') {
         if (certAuditUnsub) certAuditUnsub();
@@ -3842,22 +3869,42 @@ function switchCertView(view) {
     currentCertView = view;
     const tabTableBtn = document.getElementById('certTabTableViewBtn');
     const tabRemBtn = document.getElementById('certTabRemindersViewBtn');
+    const tabArchBtn = document.getElementById('certTabArchiveViewBtn');
     const tableView = document.getElementById('certTableView');
     const remView = document.getElementById('certRemindersView');
+    const archView = document.getElementById('certArchiveView');
     const pills = document.getElementById('certStatusPills');
+    const addColBtn = document.getElementById('certAddColBtn');
+    const addEmpBtn = document.getElementById('certAddEmpBtn');
+    const profFilterWrap = document.querySelector('.cert-profession-filter-wrap');
+
+    const canEdit = canEditCertData();
+    const canAddCol = canAddCertColumn();
+
+    [tabTableBtn, tabRemBtn, tabArchBtn].forEach(b => b && b.classList.remove('active'));
+    [tableView, remView, archView].forEach(v => v && (v.style.display = 'none'));
 
     if (view === 'table') {
         if (tabTableBtn) tabTableBtn.classList.add('active');
-        if (tabRemBtn) tabRemBtn.classList.remove('active');
         if (tableView) tableView.style.display = 'flex';
-        if (remView) remView.style.display = 'none';
         if (pills) pills.style.display = 'flex';
-    } else {
-        if (tabTableBtn) tabTableBtn.classList.remove('active');
+        if (addColBtn) addColBtn.style.display = canAddCol ? 'inline-block' : 'none';
+        if (addEmpBtn) addEmpBtn.style.display = canEdit ? 'inline-block' : 'none';
+        if (profFilterWrap) profFilterWrap.style.display = 'block';
+    } else if (view === 'reminders') {
         if (tabRemBtn) tabRemBtn.classList.add('active');
-        if (tableView) tableView.style.display = 'none';
         if (remView) remView.style.display = 'flex';
         if (pills) pills.style.display = 'none';
+        if (addColBtn) addColBtn.style.display = 'none';
+        if (addEmpBtn) addEmpBtn.style.display = 'none';
+        if (profFilterWrap) profFilterWrap.style.display = 'none';
+    } else if (view === 'archive') {
+        if (tabArchBtn) tabArchBtn.classList.add('active');
+        if (archView) archView.style.display = 'flex';
+        if (pills) pills.style.display = 'none';
+        if (addColBtn) addColBtn.style.display = 'none';
+        if (addEmpBtn) addEmpBtn.style.display = 'none';
+        if (profFilterWrap) profFilterWrap.style.display = 'none';
     }
     renderCertificates();
 }
@@ -3976,8 +4023,16 @@ function renderCertificates() {
     if (totalBadge) totalBadge.textContent = certEmployees.length;
     if (remBadge) remBadge.textContent = urgentItems.length;
 
+    const archBadge = document.getElementById('certArchiveCountBadge');
+    if (archBadge) archBadge.textContent = certArchivedEmployees.length;
+
     if (currentCertView === 'reminders') {
         renderCertReminders(urgentItems);
+        return;
+    }
+
+    if (currentCertView === 'archive') {
+        renderCertArchive();
         return;
     }
 
@@ -4058,9 +4113,10 @@ function renderCertificates() {
         }).join('');
 
         const actionsHtml = canEdit ? `
-            <td style="text-align:center;">
-                <button class="act-btn edit" onclick="openEditEmployeeModal('${emp.id}')" title="Edytuj">✏️</button>
-                <button class="act-btn del" onclick="deleteCertEmployee('${emp.id}')" title="Usuń pracownika">🗑️</button>
+            <td style="text-align:center; white-space:nowrap;">
+                <button class="act-btn edit" onclick="openEditEmployeeModal('${emp.id}')" title="Edytuj dane pracownika">✏️</button>
+                <button class="act-btn archive" onclick="openDeleteOrArchiveModal('${emp.id}', 'archive')" title="Przenieś do archiwum">📦</button>
+                <button class="act-btn del" onclick="openDeleteOrArchiveModal('${emp.id}')" title="Usuń lub przenieś do archiwum">🗑️</button>
             </td>
         ` : '';
 
@@ -4430,25 +4486,282 @@ async function saveCertEmployee() {
     }
 }
 
-async function deleteCertEmployee(empId) {
+// ===== ARCHIVE & INACTIVE TIME COUNTER =====
+function formatInactiveTime(leftDateStr) {
+    if (!leftDateStr) return { text: 'Brak daty', pillClass: '', diffDays: 0 };
+
+    const parsed = parseCertDate(leftDateStr) || new Date(leftDateStr);
+    if (!parsed || isNaN(parsed.getTime())) {
+        return { text: String(leftDateStr), pillClass: '', diffDays: 0 };
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    parsed.setHours(0, 0, 0, 0);
+
+    const diffDays = Math.round((today - parsed) / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) {
+        const absD = Math.abs(diffDays);
+        return {
+            text: `Za ${absD} ${absD === 1 ? 'dzień' : 'dni'}`,
+            pillClass: 'today',
+            diffDays
+        };
+    }
+    if (diffDays === 0) {
+        return {
+            text: `Od dzisiaj (0 dni)`,
+            pillClass: 'today',
+            diffDays
+        };
+    }
+    if (diffDays === 1) {
+        return {
+            text: `1 dzień nie pracuje`,
+            pillClass: 'today',
+            diffDays
+        };
+    }
+    if (diffDays < 30) {
+        return {
+            text: `${diffDays} dni nie pracuje`,
+            pillClass: 'highlight',
+            diffDays
+        };
+    }
+    if (diffDays < 365) {
+        const months = Math.floor(diffDays / 30.4);
+        const mLabel = months === 1 ? 'miesiąc' : (months < 5 ? 'miesiące' : 'miesięcy');
+        return {
+            text: `${diffDays} dni (~${months} ${mLabel})`,
+            pillClass: 'highlight',
+            diffDays
+        };
+    }
+
+    const years = Math.floor(diffDays / 365.25);
+    const remDays = Math.round(diffDays % 365.25);
+    const months = Math.floor(remDays / 30.4);
+    const yLabel = years === 1 ? 'rok' : (years < 5 ? 'lata' : 'lat');
+    const mPart = months > 0 ? `, ${months} m-cy` : '';
+    return {
+        text: `${diffDays} dni (${years} ${yLabel}${mPart})`,
+        pillClass: 'long-time',
+        diffDays
+    };
+}
+
+function renderCertArchive() {
+    const tbody = document.getElementById('certArchiveTableBody');
+    if (!tbody) return;
+
+    const q = certSearchQuery;
+    let list = certArchivedEmployees;
+
+    if (q) {
+        list = list.filter(emp => {
+            const fullName = `${emp.lastName || ''} ${emp.firstName || ''}`.toLowerCase();
+            const prof = (emp.profession || '').toLowerCase();
+            const left = (emp.leftDate || '').toLowerCase();
+            const reason = (emp.archiveReason || '').toLowerCase();
+            return fullName.includes(q) || prof.includes(q) || left.includes(q) || reason.includes(q);
+        });
+    }
+
+    const archTag = document.getElementById('certArchiveCountTag');
+    if (archTag) {
+        archTag.textContent = `${list.length} ${list.length === 1 ? 'pracownik w archiwum' : 'pracowników w archiwum'}`;
+    }
+
+    if (list.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7" style="text-align:center; padding:36px 16px; color:var(--muted);">
+                    ${q ? '🔍 Brak zarchiwizowanych pracowników spełniających kryteria wyszukiwania.' : '📦 Archiwum jest obecnie puste. Wszyscy pracownicy są aktywni.'}
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    const canEdit = canEditCertData();
+
+    tbody.innerHTML = list.map((emp, index) => {
+        const timeInfo = formatInactiveTime(emp.leftDate);
+        const profBadge = emp.profession
+            ? `<span class="cert-prof-tag has-prof">${escapeHtml(emp.profession)}</span>`
+            : '<span style="color:var(--muted); font-size:11px;">-</span>';
+
+        const leftDateDisplay = emp.leftDate ? escapeHtml(emp.leftDate) : '<span style="color:var(--muted);">-</span>';
+        const dateEditBtn = canEdit ? `
+            <button class="cert-date-edit-btn" onclick="openEditArchiveDateModal('${emp.id}')" title="Edytuj datę odejścia">✏️</button>
+        ` : '';
+
+        const archivedDate = emp.archivedAt && emp.archivedAt.toDate ? emp.archivedAt.toDate().toLocaleDateString('pl-PL') : '';
+        const archivedBy = emp.archivedBy ? `przez ${escapeHtml(emp.archivedBy)}` : '';
+        const archivedMeta = archivedDate ? `<span style="font-size:11px; color:var(--muted);">${archivedDate} ${archivedBy}</span>` : '<span style="color:var(--muted); font-size:11px;">-</span>';
+
+        const reasonHtml = emp.archiveReason ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">💬 ${escapeHtml(emp.archiveReason)}</div>` : '';
+
+        const actionsHtml = canEdit ? `
+            <td style="text-align:center; white-space:nowrap;">
+                <button class="act-btn restore" onclick="restoreCertEmployee('${emp.id}')" title="Przywróć do aktywnej tabeli certyfikatów">↩️ Przywróć</button>
+                <button class="act-btn del" onclick="permanentDeleteArchivedEmployee('${emp.id}')" title="Usuń trwale z bazy danych">🗑️ Usuń</button>
+            </td>
+        ` : '<td style="text-align:center; color:var(--muted); font-size:11px;">Tylko podgląd</td>';
+
+        return `
+            <tr>
+                <td style="text-align:center; font-weight:700; color:var(--muted);">${index + 1}</td>
+                <td>
+                    <div style="font-weight:700; font-size:13px; color:var(--text);">
+                        ${escapeHtml(emp.lastName || '')} ${escapeHtml(emp.firstName || '')}
+                    </div>
+                    ${reasonHtml}
+                </td>
+                <td>${profBadge}</td>
+                <td>
+                    <span class="cert-inactive-pill ${timeInfo.pillClass}">
+                        ⏱️ ${timeInfo.text}
+                    </span>
+                </td>
+                <td>
+                    <div class="cert-date-left-cell">
+                        <span>📅 ${leftDateDisplay}</span>
+                        ${dateEditBtn}
+                    </div>
+                </td>
+                <td>${archivedMeta}</td>
+                ${actionsHtml}
+            </tr>
+        `;
+    }).join('');
+}
+
+// ===== DELETE OR ARCHIVE MODAL HANDLERS =====
+function openDeleteOrArchiveModal(empId, preferredMode = null) {
     if (!canEditCertData()) return;
     const emp = certEmployees.find(e => e.id === empId);
     if (!emp) return;
 
+    pendingDeleteOrArchiveEmpId = empId;
+
+    const nameEl = document.getElementById('certDelArchEmpName');
+    const subEl = document.getElementById('certDelArchEmpSub');
+    const dateInput = document.getElementById('certArchiveLeftDateInput');
+    const reasonInput = document.getElementById('certArchiveReasonInput');
+    const defaultHint = document.getElementById('certArchiveDefaultDateHint');
+
+    if (nameEl) nameEl.textContent = `${emp.lastName || ''} ${emp.firstName || ''}`;
+    if (subEl) subEl.textContent = emp.profession ? `Stanowisko: ${emp.profession}` : 'Brak przypisanego stanowiska';
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (dateInput) {
+        dateInput.value = '';
+        dateInput.placeholder = todayStr;
+    }
+    if (reasonInput) reasonInput.value = '';
+    if (defaultHint) {
+        defaultHint.textContent = `ℹ️ Pozostaw puste, aby zapisać dzisiejszą datę wrzucenia do archiwum (${todayStr}).`;
+    }
+
+    const modal = document.getElementById('certDeleteOrArchiveModal');
+    if (modal) modal.classList.add('open');
+
+    if (preferredMode === 'archive' && dateInput) {
+        setTimeout(() => dateInput.focus(), 100);
+    }
+}
+
+function closeDeleteOrArchiveModal() {
+    pendingDeleteOrArchiveEmpId = null;
+    const modal = document.getElementById('certDeleteOrArchiveModal');
+    if (modal) modal.classList.remove('open');
+}
+
+async function confirmArchiveEmployee() {
+    if (!canEditCertData() || !pendingDeleteOrArchiveEmpId) return;
+
+    const empId = pendingDeleteOrArchiveEmpId;
+    const emp = certEmployees.find(e => e.id === empId);
+    if (!emp) {
+        closeDeleteOrArchiveModal();
+        return;
+    }
+
+    const dateInput = document.getElementById('certArchiveLeftDateInput');
+    const reasonInput = document.getElementById('certArchiveReasonInput');
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    let leftDate = (dateInput && dateInput.value ? dateInput.value.trim() : '') || todayStr;
+    const reason = (reasonInput && reasonInput.value ? reasonInput.value.trim() : '');
+
     const fullName = `${emp.lastName || ''} ${emp.firstName || ''}`.trim();
-    if (!confirm(`Czy na pewno chcesz usunąć pracownika ${fullName} z listy certyfikatów?`)) {
+
+    try {
+        // Optimistic UI updates: natychmiastowe usunięcie z aktywnej listy
+        certEmployees = certEmployees.filter(e => e.id !== empId);
+        renderCertificates();
+        closeDeleteOrArchiveModal();
+
+        const now = firebase.firestore.FieldValue.serverTimestamp();
+        const { id, ...empData } = emp;
+
+        // 1. Zapisz w cert_archived_employees
+        await db.collection('cert_archived_employees').doc(empId).set({
+            ...empData,
+            leftDate: leftDate,
+            archivedAt: now,
+            archivedBy: currentUser,
+            archiveReason: reason
+        });
+
+        // 2. Usuń z aktywnej cert_employees
+        await db.collection('cert_employees').doc(empId).delete();
+
+        // 3. Wpis w historii zmian (audit)
+        db.collection('cert_audit').add({
+            action: 'archive_employee',
+            employeeName: fullName,
+            user: currentUser,
+            details: `Przeniesiono do archiwum. Data odejścia: ${leftDate}${reason ? ` (${reason})` : ''}`,
+            timestamp: now
+        });
+
+        logActivity('Zarchiwizowano pracownika', `${fullName} (od ${leftDate})`);
+    } catch (e) {
+        console.error("Błąd przenoszenia do archiwum:", e);
+        alert("Błąd archiwizacji: " + e.message);
+        renderCertificates();
+    }
+}
+
+async function confirmPermanentDeleteEmployee() {
+    if (!canEditCertData() || !pendingDeleteOrArchiveEmpId) return;
+
+    const empId = pendingDeleteOrArchiveEmpId;
+    const emp = certEmployees.find(e => e.id === empId);
+    if (!emp) {
+        closeDeleteOrArchiveModal();
+        return;
+    }
+
+    const fullName = `${emp.lastName || ''} ${emp.firstName || ''}`.trim();
+
+    if (!confirm(`UWAGA: Czy na pewno chcesz BEZPOWROTNIE usunąć pracownika ${fullName} z bazy?\n\nOsoba zniknie całkowicie. Jeśli chcesz zachować historię, wybierz "Przenieś do archiwum".`)) {
         return;
     }
 
     try {
-        // Optimistic UI update: natychmiastowe usunięcie z widoku bez migotania
         certEmployees = certEmployees.filter(e => e.id !== empId);
         renderCertificates();
+        closeDeleteOrArchiveModal();
 
         // 1. Trwałe usunięcie z bazy Firestore
         await db.collection('cert_employees').doc(empId).delete();
 
-        // 2. Trwałe zapisanie w cert_deleted, aby nigdy nie został przywrócony
+        // 2. Blokada trwałego usunięcia w cert_deleted
         const normKey = `${(emp.lastName || '').toLowerCase().trim()}_${(emp.firstName || '').toLowerCase().trim()}`
             .replace(/[\/\.#$\[\]\s]/g, '_');
         if (normKey) {
@@ -4457,23 +4770,175 @@ async function deleteCertEmployee(empId) {
                 firstName: emp.firstName || '',
                 deletedBy: currentUser,
                 deletedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }).catch(err => console.warn("Nie udało się zapisać w cert_deleted:", err));
+            }).catch(() => {});
         }
 
-        // 3. Wpis w historii zmian (audit)
+        // 3. Wpis w historii zmian
         db.collection('cert_audit').add({
             action: 'delete_employee',
             employeeName: fullName,
             user: currentUser,
+            details: 'Trwałe usunięcie z bazy certyfikatów',
             timestamp: firebase.firestore.FieldValue.serverTimestamp()
         });
 
-        logActivity('Usunięto pracownika z certyfikatów', fullName);
+        logActivity('Usunięto trwale pracownika', fullName);
     } catch (e) {
         console.error("Błąd usuwania pracownika:", e);
         alert("Błąd usuwania: " + e.message);
         renderCertificates();
     }
+}
+
+async function restoreCertEmployee(empId) {
+    if (!canEditCertData()) return;
+    const emp = certArchivedEmployees.find(e => e.id === empId);
+    if (!emp) return;
+
+    const fullName = `${emp.lastName || ''} ${emp.firstName || ''}`.trim();
+    if (!confirm(`Czy chcesz przywrócić pracownika ${fullName} z archiwum do aktywnej tabeli certyfikatów?`)) {
+        return;
+    }
+
+    try {
+        certArchivedEmployees = certArchivedEmployees.filter(e => e.id !== empId);
+        renderCertArchive();
+
+        const now = firebase.firestore.FieldValue.serverTimestamp();
+        const { id, leftDate, archivedAt, archivedBy, archiveReason, ...activeData } = emp;
+
+        // 1. Zapisz z powrotem w cert_employees
+        await db.collection('cert_employees').doc(empId).set({
+            ...activeData,
+            restoredAt: now,
+            restoredBy: currentUser
+        });
+
+        // 2. Usuń z cert_archived_employees
+        await db.collection('cert_archived_employees').doc(empId).delete();
+
+        // 3. Usuń z cert_deleted jeśli tam był
+        const normKey = `${(emp.lastName || '').toLowerCase().trim()}_${(emp.firstName || '').toLowerCase().trim()}`
+            .replace(/[\/\.#$\[\]\s]/g, '_');
+        if (normKey) {
+            db.collection('cert_deleted').doc(normKey).delete().catch(() => {});
+        }
+
+        // 4. Wpis w historii zmian
+        db.collection('cert_audit').add({
+            action: 'restore_employee',
+            employeeName: fullName,
+            user: currentUser,
+            details: 'Przywrócono z archiwum do aktywnych pracowników',
+            timestamp: now
+        });
+
+        logActivity('Przywrócono pracownika z archiwum', fullName);
+    } catch (e) {
+        console.error("Błąd przywracania pracownika:", e);
+        alert("Błąd przywracania: " + e.message);
+        renderCertArchive();
+    }
+}
+
+async function permanentDeleteArchivedEmployee(empId) {
+    if (!canEditCertData()) return;
+    const emp = certArchivedEmployees.find(e => e.id === empId);
+    if (!emp) return;
+
+    const fullName = `${emp.lastName || ''} ${emp.firstName || ''}`.trim();
+    if (!confirm(`Czy na pewno chcesz BEZPOWROTNIE usunąć pracownika ${fullName} z archiwum?\n\nOsoba zostanie całkowicie skasowana z bazy.`)) {
+        return;
+    }
+
+    try {
+        certArchivedEmployees = certArchivedEmployees.filter(e => e.id !== empId);
+        renderCertArchive();
+
+        // 1. Usuń z cert_archived_employees
+        await db.collection('cert_archived_employees').doc(empId).delete();
+
+        // 2. Wpisz do cert_deleted
+        const normKey = `${(emp.lastName || '').toLowerCase().trim()}_${(emp.firstName || '').toLowerCase().trim()}`
+            .replace(/[\/\.#$\[\]\s]/g, '_');
+        if (normKey) {
+            db.collection('cert_deleted').doc(normKey).set({
+                lastName: emp.lastName || '',
+                firstName: emp.firstName || '',
+                deletedBy: currentUser,
+                deletedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+        }
+
+        // 3. Audit
+        db.collection('cert_audit').add({
+            action: 'delete_archived_employee',
+            employeeName: fullName,
+            user: currentUser,
+            details: 'Trwałe usunięcie z archiwum',
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        logActivity('Usunięto trwale z archiwum', fullName);
+    } catch (e) {
+        console.error("Błąd usuwania z archiwum:", e);
+        alert("Błąd usuwania: " + e.message);
+        renderCertArchive();
+    }
+}
+
+function openEditArchiveDateModal(empId) {
+    if (!canEditCertData()) return;
+    const emp = certArchivedEmployees.find(e => e.id === empId);
+    if (!emp) return;
+
+    editingArchiveDateEmpId = empId;
+    const nameEl = document.getElementById('certEditArchiveEmpName');
+    const input = document.getElementById('certEditArchiveDateInput');
+
+    if (nameEl) nameEl.textContent = `👤 ${emp.lastName || ''} ${emp.firstName || ''}`;
+    if (input) input.value = emp.leftDate || '';
+
+    const modal = document.getElementById('certEditArchiveDateModal');
+    if (modal) modal.classList.add('open');
+}
+
+function closeEditArchiveDateModal() {
+    editingArchiveDateEmpId = null;
+    const modal = document.getElementById('certEditArchiveDateModal');
+    if (modal) modal.classList.remove('open');
+}
+
+async function saveArchiveDate() {
+    if (!canEditCertData() || !editingArchiveDateEmpId) return;
+    const input = document.getElementById('certEditArchiveDateInput');
+    const newDate = (input ? input.value : '').trim();
+    if (!newDate) {
+        alert("Wpisz lub wybierz poprawną datę.");
+        return;
+    }
+
+    const empId = editingArchiveDateEmpId;
+    const emp = certArchivedEmployees.find(e => e.id === empId);
+
+    try {
+        await db.collection('cert_archived_employees').doc(empId).update({
+            leftDate: newDate
+        });
+
+        if (emp) {
+            emp.leftDate = newDate;
+            renderCertArchive();
+        }
+
+        closeEditArchiveDateModal();
+    } catch (e) {
+        alert("Błąd zapisu daty: " + e.message);
+    }
+}
+
+function deleteCertEmployee(empId) {
+    openDeleteOrArchiveModal(empId);
 }
 
 // EDIT TITLE MODAL (ADMIN)

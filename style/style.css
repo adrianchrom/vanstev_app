@@ -3502,3 +3502,345 @@ body.light-mode .cert-prof-tag.has-prof {
     background: var(--accent);
     color: #ffffff;
 }
+
+/* ===== ARCHIVE VIEW & INACTIVE COUNTER ===== */
+.cert-archive-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: rgba(30, 41, 59, 0.5);
+    border-bottom: 1px solid var(--border);
+    border-radius: 8px 8px 0 0;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+body.light-mode .cert-archive-header {
+    background: rgba(241, 245, 249, 0.8);
+}
+
+.cert-archive-count-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    background: rgba(232, 98, 26, 0.15);
+    border: 1px solid rgba(232, 98, 26, 0.3);
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+}
+
+.cert-archive-table th {
+    background: var(--bg2);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.cert-inactive-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(148, 163, 184, 0.15);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    white-space: nowrap;
+}
+
+body.light-mode .cert-inactive-pill {
+    background: rgba(100, 116, 139, 0.12);
+    color: #334155;
+    border-color: rgba(100, 116, 139, 0.25);
+}
+
+.cert-inactive-pill.today {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+.cert-inactive-pill.highlight {
+    background: rgba(234, 88, 12, 0.15);
+    color: #fb923c;
+    border-color: rgba(234, 88, 12, 0.35);
+}
+
+.cert-inactive-pill.long-time {
+    background: rgba(99, 102, 241, 0.15);
+    color: #a5b4fc;
+    border-color: rgba(99, 102, 241, 0.35);
+}
+
+body.light-mode .cert-inactive-pill.highlight {
+    background: rgba(234, 88, 12, 0.1);
+    color: #c2410c;
+}
+
+body.light-mode .cert-inactive-pill.long-time {
+    background: rgba(99, 102, 241, 0.1);
+    color: #4338ca;
+}
+
+.cert-date-left-cell {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cert-date-edit-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 11px;
+    opacity: 0.65;
+    padding: 2px 4px;
+    border-radius: 4px;
+    transition: all 0.15s;
+}
+
+.cert-date-edit-btn:hover {
+    opacity: 1;
+    background: var(--card2);
+}
+
+/* Modal: Delete or Archive Choice */
+.cert-delete-archive-box {
+    width: 520px;
+    max-width: 95%;
+}
+
+.cert-del-target-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin: 10px 0 14px 0;
+}
+
+.cert-target-avatar {
+    font-size: 26px;
+}
+
+.cert-target-name {
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text);
+}
+
+.cert-target-sub {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.cert-del-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.cert-opt-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    background: var(--card2);
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.cert-opt-card.archive-opt {
+    border-color: rgba(59, 130, 246, 0.4);
+    background: rgba(59, 130, 246, 0.04);
+}
+
+.cert-opt-card.archive-opt:hover {
+    border-color: #3b82f6;
+    box-shadow: 0 4px 14px rgba(59, 130, 246, 0.15);
+}
+
+.cert-opt-card.delete-opt {
+    border-color: rgba(239, 68, 68, 0.3);
+    background: rgba(239, 68, 68, 0.03);
+}
+
+.cert-opt-card.delete-opt:hover {
+    border-color: #ef4444;
+    box-shadow: 0 4px 14px rgba(239, 68, 68, 0.15);
+}
+
+.cert-opt-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.cert-opt-icon {
+    font-size: 22px;
+    line-height: 1;
+}
+
+.cert-opt-title {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cert-rec-badge {
+    background: #10b981;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.cert-opt-desc {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+    line-height: 1.4;
+}
+
+.cert-opt-fields {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+.cert-opt-fields label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+}
+
+.cert-opt-date-input,
+.cert-opt-text-input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.2s;
+    font-family: inherit;
+}
+
+.cert-opt-date-input:focus,
+.cert-opt-text-input:focus {
+    border-color: var(--accent);
+}
+
+.cert-opt-hint {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 3px;
+}
+
+.cert-opt-btn-archive {
+    margin-top: 10px;
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    border: none;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.cert-opt-btn-archive:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+}
+
+.cert-del-divider {
+    text-align: center;
+    position: relative;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 1px;
+    margin: 2px 0;
+}
+
+.cert-del-divider::before,
+.cert-del-divider::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 42%;
+    height: 1px;
+    background: var(--border);
+}
+
+.cert-del-divider::before {
+    left: 0;
+}
+
+.cert-del-divider::after {
+    right: 0;
+}
+
+.cert-opt-btn-danger {
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    color: #ef4444;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    width: 100%;
+}
+
+.cert-opt-btn-danger:hover {
+    background: #ef4444;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
+}
+
+/* Quick Archive button in table actions */
+.act-btn.archive {
+    background: rgba(59, 130, 246, 0.15);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #60a5fa;
+}
+
+.act-btn.archive:hover {
+    background: #3b82f6;
+    color: #ffffff;
+    transform: scale(1.1);
+}
+
+.act-btn.restore {
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #10b981;
+}
+
+.act-btn.restore:hover {
+    background: #10b981;
+    color: #ffffff;
+    transform: scale(1.1);
+}
