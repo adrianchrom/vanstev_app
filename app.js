@@ -3272,8 +3272,7 @@ const DEFAULT_CERT_COLUMNS = [
     { key: 'trcPol', label: 'TRC POL' },
     { key: 'trcNdl', label: 'TRC NDL' },
     { key: 'scc', label: 'SCC' },
-    { key: 'vcaBe', label: 'VCA BE' },
-    { key: 'vca', label: 'VCA' },
+    { key: 'vcaBe', label: 'VCA BE / VCA' },
     { key: 'tuv111', label: 'TÜV 111' },
     { key: 'tuv114', label: 'TÜV 114' },
     { key: 'tuv135', label: 'TÜV 135' },
@@ -3312,7 +3311,7 @@ const INITIAL_CERT_EMPLOYEES = [
     { lastName: "Aguinaldo", firstName: "Romeo Jr.", passport: "27.08.2030", trcPol: "2024", scc: "15.10.2029", tuv138_136: "22.08.2027" },
     { lastName: "Ahmed", firstName: "Rasel" },
     { lastName: "Aldaya", firstName: "Joseph" },
-    { lastName: "Alegarbes", firstName: "Areil", passport: "07.02.2035", trcPol: "31.12.2026", vca: "13.09.2035", tuv138_136: "10.10.2028" },
+    { lastName: "Alegarbes", firstName: "Areil", passport: "07.02.2035", trcPol: "31.12.2026", vcaBe: "13.09.2035", tuv138_136: "10.10.2028" },
     { lastName: "Amador", firstName: "Jonnel", passport: "06.06.2029", trcPol: "18.01.2029", vcaBe: "30.05.2036" },
     { lastName: "Amin (82)", firstName: "Ruhul" },
     { lastName: "Amin (83)", firstName: "Ruhul" },
@@ -3429,9 +3428,31 @@ function canAddCertColumn(user = currentUser) {
     return (user || '').toLowerCase().trim() === 'admin';
 }
 
+function stripVollFromCertVal(val) {
+    return String(val || '').replace(/\(?\bVOLL\b\)?/gi, '').trim();
+}
+
+function hasVollInCertVal(val) {
+    return /\bVOLL\b/i.test(String(val || ''));
+}
+
+function mergeVcaDates(vcaBeVal, vcaVal) {
+    const be = String(vcaBeVal || '').trim();
+    const vca = String(vcaVal || '').trim();
+    if (!vca || vca === '-') return be;
+    if (!be || be === '-') return vca;
+    if (be === vca) return be;
+    const dBe = parseCertDate(be);
+    const dVca = parseCertDate(vca);
+    if (dBe && dVca) {
+        return dVca > dBe ? vca : be;
+    }
+    return be;
+}
+
 function parseCertDate(val) {
     if (!val) return null;
-    const str = String(val).trim();
+    const str = stripVollFromCertVal(val);
     if (!str || str === '-') return null;
 
     // DD.MM.YYYY
@@ -3465,13 +3486,15 @@ function parseCertDate(val) {
 
 function getCertExpiryInfo(val) {
     if (!val || String(val).trim() === '' || String(val).trim() === '-') {
-        return { status: 'none', daysLeft: null, raw: '-', badge: '', isUrgent: false };
+        return { status: 'none', daysLeft: null, raw: '-', badge: '', isUrgent: false, isVoll: false };
     }
 
-    const raw = String(val).trim();
-    const target = parseCertDate(raw);
+    const origRaw = String(val).trim();
+    const isVoll = hasVollInCertVal(origRaw);
+    const raw = stripVollFromCertVal(origRaw) || origRaw;
+    const target = parseCertDate(origRaw);
     if (!target) {
-        return { status: 'none', daysLeft: null, raw: raw, badge: '', isUrgent: false };
+        return { status: 'none', daysLeft: null, raw: raw, badge: '', isUrgent: false, isVoll };
     }
 
     const today = new Date();
@@ -3487,7 +3510,8 @@ function getCertExpiryInfo(val) {
             daysLeft: diffDays,
             raw: raw,
             badge: absDays === 0 ? 'Dziś wygasa' : `${absDays}d po term.`,
-            isUrgent: true
+            isUrgent: true,
+            isVoll
         };
     }
 
@@ -3497,7 +3521,8 @@ function getCertExpiryInfo(val) {
             daysLeft: diffDays,
             raw: raw,
             badge: diffDays === 0 ? 'Dziś' : `${diffDays}d`,
-            isUrgent: true
+            isUrgent: true,
+            isVoll
         };
     }
 
@@ -3507,7 +3532,8 @@ function getCertExpiryInfo(val) {
             daysLeft: diffDays,
             raw: raw,
             badge: `${diffDays}d`,
-            isUrgent: false
+            isUrgent: false,
+            isVoll
         };
     }
 
@@ -3517,7 +3543,8 @@ function getCertExpiryInfo(val) {
             daysLeft: diffDays,
             raw: raw,
             badge: '',
-            isUrgent: false
+            isUrgent: false,
+            isVoll
         };
     }
 
@@ -3526,7 +3553,8 @@ function getCertExpiryInfo(val) {
         daysLeft: diffDays,
         raw: raw,
         badge: '',
-        isUrgent: false
+        isUrgent: false,
+        isVoll
     };
 }
 
@@ -3538,7 +3566,28 @@ function initCertificatesSync() {
             const data = doc.data();
             certTableTitle = data.title || "Certyfikaty i terminy";
             if (Array.isArray(data.columns) && data.columns.length > 0) {
-                CERT_COLUMNS = data.columns;
+                const hasVcaBe = data.columns.some(c => c.key === 'vcaBe');
+                const needsVcaMerge = data.columns.some(c => c.key === 'vca' || (c.key === 'vcaBe' && c.label === 'VCA BE'));
+                if (needsVcaMerge) {
+                    const migratedCols = [];
+                    data.columns.forEach(c => {
+                        if (c.key === 'vcaBe') {
+                            migratedCols.push({ ...c, label: 'VCA BE / VCA' });
+                        } else if (c.key === 'vca') {
+                            if (!hasVcaBe) {
+                                migratedCols.push({ key: 'vcaBe', label: 'VCA BE / VCA' });
+                            }
+                        } else {
+                            migratedCols.push(c);
+                        }
+                    });
+                    CERT_COLUMNS = migratedCols;
+                    if (canEditCertData()) {
+                        db.collection('settings').doc('certificates').update({ columns: migratedCols }).catch(() => {});
+                    }
+                } else {
+                    CERT_COLUMNS = data.columns;
+                }
             } else {
                 CERT_COLUMNS = [...DEFAULT_CERT_COLUMNS];
             }
@@ -3602,12 +3651,23 @@ function initCertificatesSync() {
         snapshot.forEach(doc => {
             const data = doc.data();
             let prof = (data.profession || '').trim();
+            const updates = {};
             if (prof && PL_TO_EN_PROFESSIONS[prof]) {
                 const enProf = PL_TO_EN_PROFESSIONS[prof];
                 prof = enProf;
-                if (canEditCertData()) {
-                    db.collection('cert_employees').doc(doc.id).update({ profession: enProf }).catch(() => {});
+                updates.profession = enProf;
+            }
+            if (data.vca !== undefined) {
+                const mergedVcaBe = mergeVcaDates(data.vcaBe, data.vca);
+                if (mergedVcaBe !== (data.vcaBe || '').trim()) {
+                    data.vcaBe = mergedVcaBe;
+                    updates.vcaBe = mergedVcaBe;
                 }
+                delete data.vca;
+                updates.vca = firebase.firestore.FieldValue.delete();
+            }
+            if (Object.keys(updates).length > 0 && canEditCertData()) {
+                db.collection('cert_employees').doc(doc.id).update(updates).catch(() => {});
             }
             certEmployees.push({ id: doc.id, ...data, profession: prof });
         });
@@ -3644,7 +3704,20 @@ function initCertificatesSync() {
     certArchiveUnsub = db.collection('cert_archived_employees').orderBy('leftDate', 'desc').onSnapshot(snapshot => {
         certArchivedEmployees = [];
         snapshot.forEach(doc => {
-            certArchivedEmployees.push({ id: doc.id, ...doc.data() });
+            const data = doc.data();
+            if (data.vca !== undefined) {
+                const mergedVcaBe = mergeVcaDates(data.vcaBe, data.vca);
+                const archUpdates = { vca: firebase.firestore.FieldValue.delete() };
+                if (mergedVcaBe !== (data.vcaBe || '').trim()) {
+                    data.vcaBe = mergedVcaBe;
+                    archUpdates.vcaBe = mergedVcaBe;
+                }
+                delete data.vca;
+                if (canEditCertData()) {
+                    db.collection('cert_archived_employees').doc(doc.id).update(archUpdates).catch(() => {});
+                }
+            }
+            certArchivedEmployees.push({ id: doc.id, ...data });
         });
 
         const archBadge = document.getElementById('certArchiveCountBadge');
@@ -3733,13 +3806,14 @@ function getUrgentCertificates() {
             if (val) {
                 const info = getCertExpiryInfo(val);
                 if (info.isUrgent) {
+                    const isVoll = col.key === 'vcaBe' && (emp.vcaBeVoll || info.isVoll);
                     results.push({
                         empId: emp.id,
                         empName: `${emp.lastName} ${emp.firstName}`,
                         profession: emp.profession || '',
                         docKey: col.key,
                         docLabel: col.label,
-                        val: info.raw,
+                        val: isVoll ? `${info.raw} (VOLL)` : info.raw,
                         daysLeft: info.daysLeft,
                         status: info.status,
                         badge: info.badge
@@ -4048,7 +4122,8 @@ function renderCertificates() {
             const matchesName = fullName.includes(q);
             const matchesProf = prof.includes(q);
             const matchesDoc = CERT_COLUMNS.some(col => (emp[col.key] || '').toLowerCase().includes(q));
-            if (!matchesName && !matchesProf && !matchesDoc) return false;
+            const matchesVoll = !!emp.vcaBeVoll && 'voll'.includes(q);
+            if (!matchesName && !matchesProf && !matchesDoc && !matchesVoll) return false;
         }
 
         // Profession filter
@@ -4100,12 +4175,15 @@ function renderCertificates() {
             if (canEdit) cls += ' clickable';
 
             const badgeHtml = info.badge ? `<span class="cert-countdown-badge">${info.badge}</span>` : '';
+            const isVoll = col.key === 'vcaBe' && (emp.vcaBeVoll || info.isVoll) && info.raw !== '-';
+            const vollHtml = isVoll ? `<span class="cert-voll-tag">(VOLL)</span>` : '';
             const clickHandler = canEdit ? `onclick="openEditEmployeeModal('${emp.id}')" title="Kliknij, aby edytować dane pracownika"` : '';
 
             return `
                 <td>
                     <span class="${cls}" ${clickHandler}>
                         ${escapeHtml(info.raw)}
+                        ${vollHtml}
                         ${badgeHtml}
                     </span>
                 </td>
@@ -4386,6 +4464,8 @@ function openAddEmployeeModal() {
         const el = document.getElementById('certEmp_' + col.key);
         if (el) el.value = '';
     });
+    const vollEl = document.getElementById('certEmp_vcaBe_voll');
+    if (vollEl) vollEl.checked = false;
     const err = document.getElementById('certEmpFormErr');
     if (err) err.style.display = 'none';
 
@@ -4409,8 +4489,18 @@ function openEditEmployeeModal(empId) {
     renderCertEmployeeFormFields();
     CERT_COLUMNS.forEach(col => {
         const el = document.getElementById('certEmp_' + col.key);
-        if (el) el.value = emp[col.key] || '';
+        if (el) {
+            if (col.key === 'vcaBe') {
+                el.value = stripVollFromCertVal(emp[col.key] || '');
+            } else {
+                el.value = emp[col.key] || '';
+            }
+        }
     });
+    const vollEl = document.getElementById('certEmp_vcaBe_voll');
+    if (vollEl) {
+        vollEl.checked = !!(emp.vcaBeVoll || hasVollInCertVal(emp.vcaBe));
+    }
 
     const err = document.getElementById('certEmpFormErr');
     if (err) err.style.display = 'none';
@@ -4449,7 +4539,17 @@ async function saveCertEmployee() {
 
     CERT_COLUMNS.forEach(col => {
         const el = document.getElementById('certEmp_' + col.key);
-        if (el) empData[col.key] = el.value.trim();
+        if (el) {
+            if (col.key === 'vcaBe') {
+                const rawVal = el.value.trim();
+                const vollEl = document.getElementById('certEmp_vcaBe_voll');
+                const cleanVal = stripVollFromCertVal(rawVal);
+                empData[col.key] = cleanVal;
+                empData.vcaBeVoll = !!(cleanVal && ((vollEl && vollEl.checked) || hasVollInCertVal(rawVal)));
+            } else {
+                empData[col.key] = el.value.trim();
+            }
+        }
     });
 
     try {
@@ -5433,12 +5533,28 @@ function renderCertEmployeeFormFields() {
     const container = document.getElementById('certEmpDocsContainer');
     if (!container) return;
 
-    container.innerHTML = CERT_COLUMNS.map(col => `
-        <div class="form-group">
-            <label>${escapeHtml(col.label)}</label>
-            <input type="text" id="certEmp_${col.key}" placeholder="DD.MM.RRRR lub RRRR" />
-        </div>
-    `).join('');
+    container.innerHTML = CERT_COLUMNS.map(col => {
+        if (col.key === 'vcaBe') {
+            return `
+                <div class="form-group">
+                    <label>${escapeHtml(col.label)}</label>
+                    <div class="cert-input-voll-row">
+                        <input type="text" id="certEmp_${col.key}" placeholder="DD.MM.RRRR lub RRRR" />
+                        <label class="cert-voll-check" title="Zaznacz, jeśli certyfikat jest typu VOLL">
+                            <input type="checkbox" id="certEmp_vcaBe_voll" />
+                            <span>VOLL</span>
+                        </label>
+                    </div>
+                </div>
+            `;
+        }
+        return `
+            <div class="form-group">
+                <label>${escapeHtml(col.label)}</label>
+                <input type="text" id="certEmp_${col.key}" placeholder="DD.MM.RRRR lub RRRR" />
+            </div>
+        `;
+    }).join('');
 }
 
 // EXPORT TO EXCEL
@@ -5489,7 +5605,13 @@ async function exportCertificatesToExcel() {
                 emp.lastName || '',
                 emp.profession || '',
                 emp.firstName || '',
-                ...CERT_COLUMNS.map(col => emp[col.key] || '')
+                ...CERT_COLUMNS.map(col => {
+                    const rawVal = emp[col.key] || '';
+                    if (col.key === 'vcaBe' && rawVal && (emp.vcaBeVoll || hasVollInCertVal(rawVal))) {
+                        return `${stripVollFromCertVal(rawVal)} (VOLL)`;
+                    }
+                    return rawVal;
+                })
             ];
 
             const row = sheet.addRow(rowData);
