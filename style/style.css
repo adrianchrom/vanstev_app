@@ -2437,12 +2437,13 @@ body.light-mode .caregiver-badge {
 
 /* Main Certificates Modal */
 .cert-main-box {
-    width: 1380px;
-    max-width: 98vw;
+    width: 96vw;
+    max-width: 96vw;
     height: 92vh;
+    max-height: 92vh;
     display: flex;
     flex-direction: column;
-    padding: 24px;
+    padding: 20px 24px;
     background: var(--card);
 }
 
