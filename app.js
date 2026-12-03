@@ -5786,7 +5786,8 @@ async function exportCertificatesGapsToExcel() {
                 firstName: emp.firstName || '',
                 profession: emp.profession || '',
                 missingCount,
-                missingText: missingLabels.length > 0 ? missingLabels.join(', ') : 'Brak braków',
+                missingLabels,
+                missingText: missingLabels.length > 0 ? missingLabels.map(l => `Brak ${l}`).join(', ') : 'Brak braków',
                 expiredText: expiredList.length > 0 ? expiredList.join(' | ') : '-',
                 validText: validOrSoonList.length > 0 ? validOrSoonList.join(' | ') : '-'
             });
@@ -5851,6 +5852,75 @@ async function exportCertificatesGapsToExcel() {
                 }
             });
         });
+
+        // ===== POD SPODEM LISTY: Imię i nazwisko + słownie czego brakuje (bez terminów) =====
+        sheet.addRow([]);
+        sheet.addRow([]);
+
+        const verbalTitleRow = sheet.addRow(['LISTA BRAKÓW (SŁOWNIE – BEZ TERMINÓW)']);
+        const vTitleRowNum = verbalTitleRow.number;
+        sheet.mergeCells(vTitleRowNum, 1, vTitleRowNum, headers.length);
+        verbalTitleRow.height = 28;
+        verbalTitleRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDC2626' } };
+        verbalTitleRow.getCell(1).font = { size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+        verbalTitleRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+
+        const verbalHeaderRow = sheet.addRow(['Lp.', 'Imię i Nazwisko', '', '', 'Brakujące dokumenty / certyfikaty (słownie)']);
+        const vHdrRowNum = verbalHeaderRow.number;
+        sheet.mergeCells(vHdrRowNum, 2, vHdrRowNum, 4);
+        sheet.mergeCells(vHdrRowNum, 5, vHdrRowNum, headers.length);
+        verbalHeaderRow.height = 24;
+        for (let c = 1; c <= headers.length; c++) {
+            const cell = verbalHeaderRow.getCell(c);
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+            cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'center' : 'left' };
+            cell.border = {
+                top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+            };
+        }
+
+        const peopleWithGaps = summaryRows.filter(item => item.missingCount > 0);
+        if (peopleWithGaps.length === 0) {
+            const emptyRow = sheet.addRow(['', 'Brak braków – wszyscy pracownicy mają uzupełnione wszystkie kolumny.']);
+            sheet.mergeCells(emptyRow.number, 1, emptyRow.number, headers.length);
+            emptyRow.height = 22;
+            emptyRow.getCell(1).font = { bold: true, color: { argb: 'FF059669' } };
+            emptyRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+        } else {
+            peopleWithGaps.forEach((item, i) => {
+                const fullName = `${item.firstName} ${item.lastName}`.trim();
+                const verbalText = item.missingLabels.map(lbl => `Brak ${lbl}`).join(', ');
+                const vRow = sheet.addRow([i + 1, fullName, '', '', verbalText]);
+                const rNum = vRow.number;
+                sheet.mergeCells(rNum, 2, rNum, 4);
+                sheet.mergeCells(rNum, 5, rNum, headers.length);
+                vRow.height = 24;
+
+                for (let c = 1; c <= headers.length; c++) {
+                    const cell = vRow.getCell(c);
+                    cell.border = {
+                        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                        right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+                    };
+                    if (c === 1) {
+                        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                    } else if (c >= 2 && c <= 4) {
+                        cell.font = { bold: true };
+                        cell.alignment = { vertical: 'middle', horizontal: 'left' };
+                    } else if (c >= 5) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+                        cell.font = { bold: true, color: { argb: 'FFB91C1C' } };
+                        cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+                    }
+                }
+            });
+        }
 
         sheet.columns.forEach((column, i) => {
             if (i === 0) column.width = 6;
