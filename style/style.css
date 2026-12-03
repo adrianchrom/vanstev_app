@@ -2521,6 +2521,24 @@ body.light-mode .caregiver-badge {
     box-shadow: 0 6px 14px rgba(16, 185, 129, 0.35);
 }
 
+.cert-action-btn.gaps-btn {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 4px 10px rgba(220, 38, 38, 0.25);
+}
+
+.cert-action-btn.gaps-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(220, 38, 38, 0.4);
+}
+
 /* Toolbar & Tabs */
 .cert-toolbar {
     display: flex;

@@ -5681,3 +5681,271 @@ async function exportCertificatesToExcel() {
         alert("Błąd eksportu do pliku Excel: " + e.message);
     }
 }
+
+// EXPORT GAPS & EXPIRY REPORT TO EXCEL ("BRAKI")
+async function exportCertificatesGapsToExcel() {
+    if (typeof ExcelJS === 'undefined') {
+        alert("Biblioteka ExcelJS nie została jeszcze załadowana.");
+        return;
+    }
+
+    try {
+        const workbook = new ExcelJS.Workbook();
+        const todayStr = new Date().toISOString().split('T')[0];
+
+        // Determine which certificate columns have at least one missing (BRAK) entry
+        const colHasMissing = CERT_COLUMNS.map(col =>
+            certEmployees.some(emp => {
+                const v = emp[col.key];
+                return !v || String(v).trim() === '' || String(v).trim() === '-';
+            })
+        );
+
+        // ===== SHEET 1: Full Matrix (Braki i terminy) =====
+        const sheet = workbook.addWorksheet('Braki i terminy');
+        const headers = ['Lp.', 'Nazwisko', 'Stanowisko / Position', 'Imię', ...CERT_COLUMNS.map(c => c.label), 'Liczba braków'];
+
+        sheet.addRow([`${certTableTitle} – Raport braków i ważności terminów (${todayStr})`]);
+        sheet.mergeCells(1, 1, 1, headers.length);
+        const titleRow = sheet.getRow(1);
+        titleRow.font = { size: 14, bold: true, color: { argb: 'FFDC2626' } };
+        titleRow.alignment = { vertical: 'middle', horizontal: 'center' };
+        titleRow.height = 30;
+
+        const headerRow = sheet.addRow(headers);
+        headerRow.height = 26;
+        headerRow.eachCell((cell, colNumber) => {
+            const certIdx = colNumber - 5;
+            const isMissingHeader = (certIdx >= 0 && certIdx < CERT_COLUMNS.length && colHasMissing[certIdx]) || colNumber === headers.length;
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: isMissingHeader ? 'FFDC2626' : 'FF1E293B' }
+            };
+            cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            cell.border = {
+                top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+            };
+        });
+
+        // Summary data for Sheet 2
+        const summaryRows = [];
+
+        certEmployees.forEach((emp, idx) => {
+            let missingCount = 0;
+            const missingLabels = [];
+            const expiredList = [];
+            const validOrSoonList = [];
+
+            const certCellsMeta = CERT_COLUMNS.map(col => {
+                const rawVal = emp[col.key] || '';
+                const trimmed = String(rawVal).trim();
+
+                if (!trimmed || trimmed === '-') {
+                    missingCount++;
+                    missingLabels.push(col.label);
+                    return { text: 'BRAK', type: 'missing' };
+                }
+
+                const info = getCertExpiryInfo(trimmed);
+                const isVoll = col.key === 'vcaBe' && (emp.vcaBeVoll || info.isVoll);
+                const dateStr = isVoll ? `${info.raw} (VOLL)` : info.raw;
+
+                if (info.daysLeft === null) {
+                    validOrSoonList.push(`${col.label}: ${dateStr}`);
+                    return { text: dateStr, type: 'text' };
+                }
+
+                if (info.daysLeft < 0) {
+                    const absD = Math.abs(info.daysLeft);
+                    const labelText = `${dateStr} (${absD}d po term.)`;
+                    expiredList.push(`${col.label}: ${dateStr} (${absD} dni po terminie)`);
+                    return { text: labelText, type: 'expired' };
+                }
+
+                if (info.daysLeft === 0) {
+                    expiredList.push(`${col.label}: ${dateStr} (Dziś wygasa!)`);
+                    return { text: `${dateStr} (Dziś wygasa)`, type: 'expired' };
+                }
+
+                const remText = `${dateStr} (za ${info.daysLeft}d)`;
+                validOrSoonList.push(`${col.label}: ${dateStr} (za ${info.daysLeft} dni)`);
+                if (info.daysLeft <= 30) return { text: remText, type: 'red' };
+                if (info.daysLeft <= 60) return { text: remText, type: 'yellow' };
+                if (info.daysLeft <= 90) return { text: remText, type: 'green' };
+                return { text: remText, type: 'valid' };
+            });
+
+            summaryRows.push({
+                idx: idx + 1,
+                lastName: emp.lastName || '',
+                firstName: emp.firstName || '',
+                profession: emp.profession || '',
+                missingCount,
+                missingText: missingLabels.length > 0 ? missingLabels.join(', ') : 'Brak braków',
+                expiredText: expiredList.length > 0 ? expiredList.join(' | ') : '-',
+                validText: validOrSoonList.length > 0 ? validOrSoonList.join(' | ') : '-'
+            });
+
+            const rowData = [
+                idx + 1,
+                emp.lastName || '',
+                emp.profession || '',
+                emp.firstName || '',
+                ...certCellsMeta.map(m => m.text),
+                missingCount
+            ];
+
+            const row = sheet.addRow(rowData);
+            row.height = 22;
+
+            row.eachCell((cell, colNumber) => {
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                    left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                    bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                    right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+                };
+
+                if (colNumber === headers.length) {
+                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                    if (missingCount > 0) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDC2626' } };
+                        cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                    } else {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+                        cell.font = { bold: true, color: { argb: 'FF059669' } };
+                    }
+                } else if (colNumber > 4) {
+                    const meta = certCellsMeta[colNumber - 5];
+                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+
+                    if (meta.type === 'missing') {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDC2626' } };
+                        cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                    } else if (meta.type === 'expired') {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB91C1C' } };
+                        cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                    } else if (meta.type === 'red') {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+                        cell.font = { bold: true, color: { argb: 'FFDC2626' } };
+                    } else if (meta.type === 'yellow') {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+                        cell.font = { bold: true, color: { argb: 'FFB45309' } };
+                    } else if (meta.type === 'green') {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+                        cell.font = { bold: true, color: { argb: 'FF059669' } };
+                    } else if (meta.type === 'valid') {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+                        cell.font = { color: { argb: 'FF065F46' } };
+                    }
+                } else {
+                    cell.alignment = { vertical: 'middle', horizontal: colNumber === 1 ? 'center' : 'left' };
+                    if (colNumber === 2 || colNumber === 4) {
+                        cell.font = { bold: true };
+                    }
+                }
+            });
+        });
+
+        sheet.columns.forEach((column, i) => {
+            if (i === 0) column.width = 6;
+            else if (i === 1) column.width = 18;
+            else if (i === 2) column.width = 18;
+            else if (i === 3) column.width = 15;
+            else if (i === headers.length - 1) column.width = 14;
+            else column.width = 24;
+        });
+
+        // ===== SHEET 2: Summary per person (Podsumowanie braków) =====
+        const sumSheet = workbook.addWorksheet('Podsumowanie braków');
+        const sumHeaders = ['Lp.', 'Nazwisko', 'Imię', 'Stanowisko', 'Ile braków', 'Brakujące kolumny (BRAK)', 'Po terminie (ile dni)', 'Ważne / kończące się terminy (za ile dni)'];
+
+        sumSheet.addRow([`Podsumowanie braków i terminów pracowników (${todayStr})`]);
+        sumSheet.mergeCells(1, 1, 1, sumHeaders.length);
+        const sumTitle = sumSheet.getRow(1);
+        sumTitle.font = { size: 14, bold: true, color: { argb: 'FFDC2626' } };
+        sumTitle.alignment = { vertical: 'middle', horizontal: 'center' };
+        sumTitle.height = 30;
+
+        const sumHeaderRow = sumSheet.addRow(sumHeaders);
+        sumHeaderRow.height = 26;
+        sumHeaderRow.eachCell((cell, colNumber) => {
+            const isRedHdr = colNumber === 5 || colNumber === 6 || colNumber === 7;
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: isRedHdr ? 'FFDC2626' : 'FF1E293B' }
+            };
+            cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            cell.border = {
+                top: { style: 'thin' },
+                left: { style: 'thin' },
+                bottom: { style: 'thin' },
+                right: { style: 'thin' }
+            };
+        });
+
+        summaryRows.forEach(item => {
+            const r = sumSheet.addRow([
+                item.idx,
+                item.lastName,
+                item.firstName,
+                item.profession,
+                item.missingCount,
+                item.missingText,
+                item.expiredText,
+                item.validText
+            ]);
+            r.height = 24;
+
+            r.eachCell((cell, colNumber) => {
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                    left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                    bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                    right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+                };
+                cell.alignment = { vertical: 'middle', horizontal: (colNumber === 1 || colNumber === 5) ? 'center' : 'left', wrapText: true };
+
+                if ((colNumber === 5 || colNumber === 6) && item.missingCount > 0) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDC2626' } };
+                    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                } else if (colNumber === 7 && item.expiredText !== '-') {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB91C1C' } };
+                    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                } else if (colNumber === 8 && item.validText !== '-') {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+                    cell.font = { color: { argb: 'FF065F46' } };
+                }
+            });
+        });
+
+        sumSheet.columns.forEach((column, i) => {
+            if (i === 0) column.width = 6;
+            else if (i === 1) column.width = 18;
+            else if (i === 2) column.width = 15;
+            else if (i === 3) column.width = 18;
+            else if (i === 4) column.width = 12;
+            else if (i === 5) column.width = 36;
+            else if (i === 6) column.width = 38;
+            else column.width = 50;
+        });
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `VanStev_Braki_Certyfikaty_${todayStr}.xlsx`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+    } catch (e) {
+        alert("Błąd eksportu raportu braków do Excela: " + e.message);
+    }
+}
