@@ -5771,6 +5771,11 @@ async function exportCertificatesGapsToExcel(mode = 'both', scope = currentCertG
     const targetEmployees = getFilteredEmployeesForGaps(scope);
     const scopeMeta = getCertGapsScopeMeta(scope);
 
+    // Przy filtrach VCA/SCC raport zawiera tylko kolumny VCA i SCC
+    const exportCols = scope === 'all'
+        ? CERT_COLUMNS
+        : CERT_COLUMNS.filter(col => col.key === 'vcaBe' || col.key === 'scc');
+
     if (targetEmployees.length === 0) {
         alert(`Brak pracowników spełniających wybrany warunek (${scopeMeta.label}).`);
         return;
@@ -5819,7 +5824,7 @@ async function exportCertificatesGapsToExcel(mode = 'both', scope = currentCertG
             let maxVerbalLen = 40;
             targetEmployees.forEach(emp => {
                 const missingLabels = [];
-                CERT_COLUMNS.forEach(col => {
+                exportCols.forEach(col => {
                     const v = emp[col.key];
                     if (!v || String(v).trim() === '' || String(v).trim() === '-') {
                         missingLabels.push(col.label);
@@ -5870,7 +5875,7 @@ async function exportCertificatesGapsToExcel(mode = 'both', scope = currentCertG
         }
 
         // Determine which certificate columns have at least one missing (BRAK) entry
-        const colHasMissing = CERT_COLUMNS.map(col =>
+        const colHasMissing = exportCols.map(col =>
             targetEmployees.some(emp => {
                 const v = emp[col.key];
                 return !v || String(v).trim() === '' || String(v).trim() === '-';
@@ -5888,7 +5893,7 @@ async function exportCertificatesGapsToExcel(mode = 'both', scope = currentCertG
             },
             views: [{ state: 'frozen', xSplit: 4, ySplit: 2 }]
         });
-        const headers = ['Lp.', 'Nazwisko', 'Stanowisko / Position', 'Imię', ...CERT_COLUMNS.map(c => c.label), 'Liczba braków'];
+        const headers = ['Lp.', 'Nazwisko', 'Stanowisko / Position', 'Imię', ...exportCols.map(c => c.label), 'Liczba braków'];
 
         sheet.addRow([`${certTableTitle} – Raport braków (${scopeMeta.label}) (${todayStr})`]);
         sheet.mergeCells(1, 1, 1, headers.length);
@@ -5901,7 +5906,7 @@ async function exportCertificatesGapsToExcel(mode = 'both', scope = currentCertG
         headerRow.height = 26;
         headerRow.eachCell((cell, colNumber) => {
             const certIdx = colNumber - 5;
-            const isMissingHeader = (certIdx >= 0 && certIdx < CERT_COLUMNS.length && colHasMissing[certIdx]) || colNumber === headers.length;
+            const isMissingHeader = (certIdx >= 0 && certIdx < exportCols.length && colHasMissing[certIdx]) || colNumber === headers.length;
             cell.fill = {
                 type: 'pattern',
                 pattern: 'solid',
@@ -5926,7 +5931,7 @@ async function exportCertificatesGapsToExcel(mode = 'both', scope = currentCertG
             const expiredList = [];
             const validOrSoonList = [];
 
-            const certCellsMeta = CERT_COLUMNS.map(col => {
+            const certCellsMeta = exportCols.map(col => {
                 const rawVal = emp[col.key] || '';
                 const trimmed = String(rawVal).trim();
 
