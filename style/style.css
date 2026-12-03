@@ -3922,3 +3922,76 @@ body.light-mode .cert-voll-check {
 body.light-mode .cert-voll-tag {
     color: #1d4ed8;
 }
+
+/* Gaps Export Choice Modal */
+.cert-gaps-choice-box {
+    width: 480px;
+    max-width: 95%;
+}
+
+.cert-gaps-choice-desc {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 4px 0 14px 0;
+}
+
+.cert-gaps-choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cert-gaps-choice-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    text-align: left;
+    padding: 13px 15px;
+    border-radius: 10px;
+    background: var(--card2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.18s ease;
+}
+
+.cert-gaps-choice-btn:hover {
+    border-color: var(--accent);
+    background: rgba(232, 98, 26, 0.08);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.cert-gaps-choice-btn.recommended {
+    border-color: rgba(220, 38, 38, 0.45);
+    background: rgba(220, 38, 38, 0.06);
+}
+
+.cert-gaps-choice-btn.recommended:hover {
+    border-color: #ef4444;
+    background: rgba(220, 38, 38, 0.14);
+}
+
+.cert-gaps-choice-icon {
+    font-size: 24px;
+    flex-shrink: 0;
+}
+
+.cert-gaps-choice-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.cert-gaps-choice-text strong {
+    font-size: 13.5px;
+    color: var(--text);
+}
+
+.cert-gaps-choice-text span {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.35;
+}

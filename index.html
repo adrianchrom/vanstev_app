@@ -10,7 +10,7 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Barlow+Condensed:wght@800;900&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="style/style.css?v=1.5.0">
+    <link rel="stylesheet" href="style/style.css?v=1.5.1">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
@@ -746,7 +746,7 @@
                     <button class="cert-action-btn excel-btn" onclick="exportCertificatesToExcel()" title="Eksportuj do pliku Excel">
                         📗 Pobierz Excel
                     </button>
-                    <button class="cert-action-btn gaps-btn" onclick="exportCertificatesGapsToExcel()" title="Pobierz raport braków i ważności terminów do Excela">
+                    <button class="cert-action-btn gaps-btn" onclick="openCertGapsChoiceModal()" title="Pobierz raport braków i ważności terminów">
                         ⚠️ Braki
                     </button>
                     <button class="modal-close" onclick="closeCertModal()">×</button>
@@ -1088,6 +1088,45 @@
         </div>
     </div>
 
+    <!-- ===== GAPS REPORT CHOICE MODAL ("BRAKI") ===== -->
+    <div id="certGapsChoiceModal" class="modal-overlay">
+        <div class="modal-box cert-gaps-choice-box">
+            <div class="modal-title">
+                <span>⚠️ Raport braków – wybierz format</span>
+                <button class="modal-close" onclick="closeCertGapsChoiceModal()">×</button>
+            </div>
+            <p class="cert-gaps-choice-desc">
+                Wybierz, jaką listę braków chcesz pobrać:
+            </p>
+            <div class="cert-gaps-choice-list">
+                <button type="button" class="cert-gaps-choice-btn" onclick="runCertGapsExport('excel')">
+                    <span class="cert-gaps-choice-icon">📊</span>
+                    <div class="cert-gaps-choice-text">
+                        <strong>Tylko lista Excel (tabela)</strong>
+                        <span>Pełna tabela pracowników z datami, napisem BRAK (czerwone tło) oraz liczbą dni po terminie / do końca.</span>
+                    </div>
+                </button>
+                <button type="button" class="cert-gaps-choice-btn" onclick="runCertGapsExport('written')">
+                    <span class="cert-gaps-choice-icon">📝</span>
+                    <div class="cert-gaps-choice-text">
+                        <strong>Tylko lista pisemna (słownie)</strong>
+                        <span>Przejrzysta lista osób w 1 linii bez terminów: Imię i Nazwisko – Brak VCA, Brak IPAF...</span>
+                    </div>
+                </button>
+                <button type="button" class="cert-gaps-choice-btn recommended" onclick="runCertGapsExport('both')">
+                    <span class="cert-gaps-choice-icon">📦</span>
+                    <div class="cert-gaps-choice-text">
+                        <strong>Oba na raz (Excel + lista pisemna)</strong>
+                        <span>Tabela Excel z brakami i terminami, a pod spodem gotowa lista pisemna + podsumowanie.</span>
+                    </div>
+                </button>
+            </div>
+            <div class="btn-row" style="margin-top:16px;">
+                <button type="button" class="btn-secondary" onclick="closeCertGapsChoiceModal()" style="width:100%;">Anuluj</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== STARTUP EXPIRATION ALERT ===== -->
     <div id="certStartupAlert" class="cert-startup-alert" style="display:none;" onclick="handleOpenCertificates()">
         <div class="cert-startup-alert-icon">⚠️</div>
@@ -1103,7 +1142,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 
-    <script src="app.js?v=1.5.0"></script>
+    <script src="app.js?v=1.5.1"></script>
 </body>
 
 </html>

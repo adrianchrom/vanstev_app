@@ -5683,7 +5683,22 @@ async function exportCertificatesToExcel() {
 }
 
 // EXPORT GAPS & EXPIRY REPORT TO EXCEL ("BRAKI")
-async function exportCertificatesGapsToExcel() {
+function openCertGapsChoiceModal() {
+    const modal = document.getElementById('certGapsChoiceModal');
+    if (modal) modal.classList.add('open');
+}
+
+function closeCertGapsChoiceModal() {
+    const modal = document.getElementById('certGapsChoiceModal');
+    if (modal) modal.classList.remove('open');
+}
+
+function runCertGapsExport(mode) {
+    closeCertGapsChoiceModal();
+    exportCertificatesGapsToExcel(mode);
+}
+
+async function exportCertificatesGapsToExcel(mode = 'both') {
     if (typeof ExcelJS === 'undefined') {
         alert("Biblioteka ExcelJS nie została jeszcze załadowana.");
         return;
@@ -5692,6 +5707,94 @@ async function exportCertificatesGapsToExcel() {
     try {
         const workbook = new ExcelJS.Workbook();
         const todayStr = new Date().toISOString().split('T')[0];
+
+        if (mode === 'written') {
+            // ===== ONLY WRITTEN VERBAL LIST (1 line per person, landscape) =====
+            const wSheet = workbook.addWorksheet('Lista pisemna braków', {
+                pageSetup: {
+                    orientation: 'landscape',
+                    paperSize: 9,
+                    fitToPage: true,
+                    fitToWidth: 1,
+                    fitToHeight: 0
+                },
+                views: [{ state: 'frozen', ySplit: 2 }]
+            });
+            const wHeaders = ['Lp.', 'Imię i Nazwisko', 'Stanowisko', 'Brakujące dokumenty / certyfikaty (słownie)'];
+
+            wSheet.addRow([`${certTableTitle} – Lista pisemna braków (${todayStr})`]);
+            wSheet.mergeCells(1, 1, 1, wHeaders.length);
+            const wTitle = wSheet.getRow(1);
+            wTitle.font = { size: 14, bold: true, color: { argb: 'FFDC2626' } };
+            wTitle.alignment = { vertical: 'middle', horizontal: 'center' };
+            wTitle.height = 30;
+
+            const wHdrRow = wSheet.addRow(wHeaders);
+            wHdrRow.height = 25;
+            wHdrRow.eachCell((cell, colNumber) => {
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colNumber === 4 ? 'FFDC2626' : 'FF1E293B' } };
+                cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                cell.alignment = { vertical: 'middle', horizontal: colNumber === 1 ? 'center' : 'left' };
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+                };
+            });
+
+            let rowIdx = 1;
+            let maxVerbalLen = 40;
+            certEmployees.forEach(emp => {
+                const missingLabels = [];
+                CERT_COLUMNS.forEach(col => {
+                    const v = emp[col.key];
+                    if (!v || String(v).trim() === '' || String(v).trim() === '-') {
+                        missingLabels.push(col.label);
+                    }
+                });
+                if (missingLabels.length === 0) return;
+
+                const fullName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim();
+                const verbalText = missingLabels.map(lbl => `Brak ${lbl}`).join(', ');
+                maxVerbalLen = Math.max(maxVerbalLen, verbalText.length);
+
+                const r = wSheet.addRow([rowIdx++, fullName, emp.profession || '-', verbalText]);
+                r.height = 22;
+                r.eachCell((cell, colNumber) => {
+                    cell.border = {
+                        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                        right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+                    };
+                    cell.alignment = { vertical: 'middle', horizontal: colNumber === 1 ? 'center' : 'left', wrapText: false };
+                    if (colNumber === 2) {
+                        cell.font = { bold: true };
+                    } else if (colNumber === 4) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+                        cell.font = { bold: true, color: { argb: 'FFB91C1C' } };
+                    }
+                });
+            });
+
+            wSheet.columns.forEach((column, i) => {
+                if (i === 0) column.width = 6;
+                else if (i === 1) column.width = 24;
+                else if (i === 2) column.width = 20;
+                else column.width = Math.min(maxVerbalLen + 5, 160);
+            });
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `VanStev_Braki_Pisemnie_${todayStr}.xlsx`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+            return;
+        }
 
         // Determine which certificate columns have at least one missing (BRAK) entry
         const colHasMissing = CERT_COLUMNS.map(col =>
@@ -5863,72 +5966,74 @@ async function exportCertificatesGapsToExcel() {
         });
 
         // ===== POD SPODEM LISTY: Imię i nazwisko + słownie czego brakuje (bez terminów) =====
-        sheet.addRow([]);
-        sheet.addRow([]);
+        if (mode === 'both') {
+            sheet.addRow([]);
+            sheet.addRow([]);
 
-        const verbalTitleRow = sheet.addRow(['LISTA BRAKÓW (SŁOWNIE – BEZ TERMINÓW)']);
-        const vTitleRowNum = verbalTitleRow.number;
-        sheet.mergeCells(vTitleRowNum, 1, vTitleRowNum, headers.length);
-        verbalTitleRow.height = 28;
-        verbalTitleRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDC2626' } };
-        verbalTitleRow.getCell(1).font = { size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
-        verbalTitleRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+            const verbalTitleRow = sheet.addRow(['LISTA BRAKÓW (SŁOWNIE – BEZ TERMINÓW)']);
+            const vTitleRowNum = verbalTitleRow.number;
+            sheet.mergeCells(vTitleRowNum, 1, vTitleRowNum, headers.length);
+            verbalTitleRow.height = 28;
+            verbalTitleRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDC2626' } };
+            verbalTitleRow.getCell(1).font = { size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+            verbalTitleRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
 
-        const verbalHeaderRow = sheet.addRow(['Lp.', 'Imię i Nazwisko', '', '', 'Brakujące dokumenty / certyfikaty (słownie)']);
-        const vHdrRowNum = verbalHeaderRow.number;
-        sheet.mergeCells(vHdrRowNum, 2, vHdrRowNum, 4);
-        sheet.mergeCells(vHdrRowNum, 5, vHdrRowNum, headers.length);
-        verbalHeaderRow.height = 24;
-        for (let c = 1; c <= headers.length; c++) {
-            const cell = verbalHeaderRow.getCell(c);
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
-            cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-            cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'center' : 'left' };
-            cell.border = {
-                top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
-            };
-        }
+            const verbalHeaderRow = sheet.addRow(['Lp.', 'Imię i Nazwisko', '', '', 'Brakujące dokumenty / certyfikaty (słownie)']);
+            const vHdrRowNum = verbalHeaderRow.number;
+            sheet.mergeCells(vHdrRowNum, 2, vHdrRowNum, 4);
+            sheet.mergeCells(vHdrRowNum, 5, vHdrRowNum, headers.length);
+            verbalHeaderRow.height = 24;
+            for (let c = 1; c <= headers.length; c++) {
+                const cell = verbalHeaderRow.getCell(c);
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+                cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'center' : 'left' };
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                    right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+                };
+            }
 
-        const peopleWithGaps = summaryRows.filter(item => item.missingCount > 0);
-        if (peopleWithGaps.length === 0) {
-            const emptyRow = sheet.addRow(['', 'Brak braków – wszyscy pracownicy mają uzupełnione wszystkie kolumny.']);
-            sheet.mergeCells(emptyRow.number, 1, emptyRow.number, headers.length);
-            emptyRow.height = 22;
-            emptyRow.getCell(1).font = { bold: true, color: { argb: 'FF059669' } };
-            emptyRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
-        } else {
-            peopleWithGaps.forEach((item, i) => {
-                const fullName = `${item.firstName} ${item.lastName}`.trim();
-                const verbalText = item.missingLabels.map(lbl => `Brak ${lbl}`).join(', ');
-                const vRow = sheet.addRow([i + 1, fullName, '', '', verbalText]);
-                const rNum = vRow.number;
-                sheet.mergeCells(rNum, 2, rNum, 4);
-                sheet.mergeCells(rNum, 5, rNum, headers.length);
-                vRow.height = 24;
+            const peopleWithGaps = summaryRows.filter(item => item.missingCount > 0);
+            if (peopleWithGaps.length === 0) {
+                const emptyRow = sheet.addRow(['', 'Brak braków – wszyscy pracownicy mają uzupełnione wszystkie kolumny.']);
+                sheet.mergeCells(emptyRow.number, 1, emptyRow.number, headers.length);
+                emptyRow.height = 22;
+                emptyRow.getCell(1).font = { bold: true, color: { argb: 'FF059669' } };
+                emptyRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+            } else {
+                peopleWithGaps.forEach((item, i) => {
+                    const fullName = `${item.firstName} ${item.lastName}`.trim();
+                    const verbalText = item.missingLabels.map(lbl => `Brak ${lbl}`).join(', ');
+                    const vRow = sheet.addRow([i + 1, fullName, '', '', verbalText]);
+                    const rNum = vRow.number;
+                    sheet.mergeCells(rNum, 2, rNum, 4);
+                    sheet.mergeCells(rNum, 5, rNum, headers.length);
+                    vRow.height = 24;
 
-                for (let c = 1; c <= headers.length; c++) {
-                    const cell = vRow.getCell(c);
-                    cell.border = {
-                        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-                        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-                        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-                        right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
-                    };
-                    if (c === 1) {
-                        cell.alignment = { vertical: 'middle', horizontal: 'center' };
-                    } else if (c >= 2 && c <= 4) {
-                        cell.font = { bold: true };
-                        cell.alignment = { vertical: 'middle', horizontal: 'left' };
-                    } else if (c >= 5) {
-                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
-                        cell.font = { bold: true, color: { argb: 'FFB91C1C' } };
-                        cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: false };
+                    for (let c = 1; c <= headers.length; c++) {
+                        const cell = vRow.getCell(c);
+                        cell.border = {
+                            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                            right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+                        };
+                        if (c === 1) {
+                            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                        } else if (c >= 2 && c <= 4) {
+                            cell.font = { bold: true };
+                            cell.alignment = { vertical: 'middle', horizontal: 'left' };
+                        } else if (c >= 5) {
+                            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+                            cell.font = { bold: true, color: { argb: 'FFB91C1C' } };
+                            cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: false };
+                        }
                     }
-                }
-            });
+                });
+            }
         }
 
         // Auto-fit column widths so all certificates per person fit cleanly on 1 horizontal line
@@ -6043,7 +6148,9 @@ async function exportCertificatesGapsToExcel() {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `VanStev_Braki_Certyfikaty_${todayStr}.xlsx`;
+        a.download = mode === 'excel'
+            ? `VanStev_Braki_Tabela_${todayStr}.xlsx`
+            : `VanStev_Braki_Certyfikaty_${todayStr}.xlsx`;
         a.click();
         window.URL.revokeObjectURL(url);
     } catch (e) {
