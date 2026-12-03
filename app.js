@@ -5683,7 +5683,70 @@ async function exportCertificatesToExcel() {
 }
 
 // EXPORT GAPS & EXPIRY REPORT TO EXCEL ("BRAKI")
+let currentCertGapsScope = 'all';
+
+function isCertFieldMissing(emp, key) {
+    const v = emp ? emp[key] : '';
+    return !v || String(v).trim() === '' || String(v).trim() === '-';
+}
+
+function getFilteredEmployeesForGaps(scope) {
+    if (scope === 'missing_vca') {
+        return certEmployees.filter(emp => isCertFieldMissing(emp, 'vcaBe'));
+    }
+    if (scope === 'missing_scc') {
+        return certEmployees.filter(emp => isCertFieldMissing(emp, 'scc'));
+    }
+    if (scope === 'missing_either') {
+        return certEmployees.filter(emp => isCertFieldMissing(emp, 'vcaBe') || isCertFieldMissing(emp, 'scc'));
+    }
+    if (scope === 'missing_both') {
+        return certEmployees.filter(emp => isCertFieldMissing(emp, 'vcaBe') && isCertFieldMissing(emp, 'scc'));
+    }
+    return certEmployees;
+}
+
+function getCertGapsScopeMeta(scope) {
+    switch (scope) {
+        case 'missing_vca':
+            return { label: 'Brak VCA', fileTag: 'Brak_VCA' };
+        case 'missing_scc':
+            return { label: 'Brak SCC', fileTag: 'Brak_SCC' };
+        case 'missing_either':
+            return { label: 'Brak VCA lub SCC', fileTag: 'Brak_VCA_lub_SCC' };
+        case 'missing_both':
+            return { label: 'Brak VCA i SCC (oba)', fileTag: 'Brak_VCA_i_SCC' };
+        default:
+            return { label: 'Wszyscy pracownicy', fileTag: 'Wszyscy' };
+    }
+}
+
+function setCertGapsScope(scope) {
+    currentCertGapsScope = scope || 'all';
+    document.querySelectorAll('#certGapsScopePills .cert-gaps-scope-pill').forEach(btn => {
+        if (btn.dataset.scope === currentCertGapsScope) {
+            btn.classList.add('active');
+        } else {
+            btn.classList.remove('active');
+        }
+    });
+}
+
 function openCertGapsChoiceModal() {
+    const cAll = document.getElementById('gapsCountAll');
+    const cVca = document.getElementById('gapsCountVca');
+    const cScc = document.getElementById('gapsCountScc');
+    const cEither = document.getElementById('gapsCountEither');
+    const cBoth = document.getElementById('gapsCountBoth');
+
+    if (cAll) cAll.textContent = certEmployees.length;
+    if (cVca) cVca.textContent = getFilteredEmployeesForGaps('missing_vca').length;
+    if (cScc) cScc.textContent = getFilteredEmployeesForGaps('missing_scc').length;
+    if (cEither) cEither.textContent = getFilteredEmployeesForGaps('missing_either').length;
+    if (cBoth) cBoth.textContent = getFilteredEmployeesForGaps('missing_both').length;
+
+    setCertGapsScope(currentCertGapsScope);
+
     const modal = document.getElementById('certGapsChoiceModal');
     if (modal) modal.classList.add('open');
 }
@@ -5694,13 +5757,22 @@ function closeCertGapsChoiceModal() {
 }
 
 function runCertGapsExport(mode) {
+    const scope = currentCertGapsScope;
     closeCertGapsChoiceModal();
-    exportCertificatesGapsToExcel(mode);
+    exportCertificatesGapsToExcel(mode, scope);
 }
 
-async function exportCertificatesGapsToExcel(mode = 'both') {
+async function exportCertificatesGapsToExcel(mode = 'both', scope = currentCertGapsScope) {
     if (typeof ExcelJS === 'undefined') {
         alert("Biblioteka ExcelJS nie została jeszcze załadowana.");
+        return;
+    }
+
+    const targetEmployees = getFilteredEmployeesForGaps(scope);
+    const scopeMeta = getCertGapsScopeMeta(scope);
+
+    if (targetEmployees.length === 0) {
+        alert(`Brak pracowników spełniających wybrany warunek (${scopeMeta.label}).`);
         return;
     }
 
@@ -5722,7 +5794,7 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
             });
             const wHeaders = ['Lp.', 'Imię i Nazwisko', 'Stanowisko', 'Brakujące dokumenty / certyfikaty (słownie)'];
 
-            wSheet.addRow([`${certTableTitle} – Lista pisemna braków (${todayStr})`]);
+            wSheet.addRow([`${certTableTitle} – Lista pisemna braków (${scopeMeta.label}) (${todayStr})`]);
             wSheet.mergeCells(1, 1, 1, wHeaders.length);
             const wTitle = wSheet.getRow(1);
             wTitle.font = { size: 14, bold: true, color: { argb: 'FFDC2626' } };
@@ -5745,7 +5817,7 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
 
             let rowIdx = 1;
             let maxVerbalLen = 40;
-            certEmployees.forEach(emp => {
+            targetEmployees.forEach(emp => {
                 const missingLabels = [];
                 CERT_COLUMNS.forEach(col => {
                     const v = emp[col.key];
@@ -5790,7 +5862,8 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `VanStev_Braki_Pisemnie_${todayStr}.xlsx`;
+            const suffix = scope === 'all' ? '' : `_${scopeMeta.fileTag}`;
+            a.download = `VanStev_Braki_Pisemnie${suffix}_${todayStr}.xlsx`;
             a.click();
             window.URL.revokeObjectURL(url);
             return;
@@ -5798,7 +5871,7 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
 
         // Determine which certificate columns have at least one missing (BRAK) entry
         const colHasMissing = CERT_COLUMNS.map(col =>
-            certEmployees.some(emp => {
+            targetEmployees.some(emp => {
                 const v = emp[col.key];
                 return !v || String(v).trim() === '' || String(v).trim() === '-';
             })
@@ -5817,7 +5890,7 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
         });
         const headers = ['Lp.', 'Nazwisko', 'Stanowisko / Position', 'Imię', ...CERT_COLUMNS.map(c => c.label), 'Liczba braków'];
 
-        sheet.addRow([`${certTableTitle} – Raport braków i ważności terminów (${todayStr})`]);
+        sheet.addRow([`${certTableTitle} – Raport braków (${scopeMeta.label}) (${todayStr})`]);
         sheet.mergeCells(1, 1, 1, headers.length);
         const titleRow = sheet.getRow(1);
         titleRow.font = { size: 14, bold: true, color: { argb: 'FFDC2626' } };
@@ -5847,7 +5920,7 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
         // Summary data for Sheet 2
         const summaryRows = [];
 
-        certEmployees.forEach((emp, idx) => {
+        targetEmployees.forEach((emp, idx) => {
             let missingCount = 0;
             const missingLabels = [];
             const expiredList = [];
@@ -6050,7 +6123,7 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
                 column.width = 13;
             } else {
                 let maxLen = String(headers[i] || '').length;
-                for (let r = 3; r <= certEmployees.length + 2; r++) {
+                for (let r = 3; r <= targetEmployees.length + 2; r++) {
                     const val = sheet.getRow(r).getCell(i + 1).value;
                     if (val) maxLen = Math.max(maxLen, String(val).length);
                 }
@@ -6148,9 +6221,10 @@ async function exportCertificatesGapsToExcel(mode = 'both') {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
+        const suffix = scope === 'all' ? '' : `_${scopeMeta.fileTag}`;
         a.download = mode === 'excel'
-            ? `VanStev_Braki_Tabela_${todayStr}.xlsx`
-            : `VanStev_Braki_Certyfikaty_${todayStr}.xlsx`;
+            ? `VanStev_Braki_Tabela${suffix}_${todayStr}.xlsx`
+            : `VanStev_Braki_Certyfikaty${suffix}_${todayStr}.xlsx`;
         a.click();
         window.URL.revokeObjectURL(url);
     } catch (e) {

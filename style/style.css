@@ -3925,8 +3925,55 @@ body.light-mode .cert-voll-tag {
 
 /* Gaps Export Choice Modal */
 .cert-gaps-choice-box {
-    width: 480px;
+    width: 540px;
     max-width: 95%;
+}
+
+.cert-gaps-scope-section {
+    margin: 4px 0 14px 0;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+}
+
+.cert-gaps-scope-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 8px;
+}
+
+.cert-gaps-scope-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cert-gaps-scope-pill {
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card2);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s ease;
+}
+
+.cert-gaps-scope-pill:hover {
+    border-color: #ef4444;
+    background: rgba(239, 68, 68, 0.08);
+}
+
+.cert-gaps-scope-pill.active {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);
 }
 
 .cert-gaps-choice-desc {

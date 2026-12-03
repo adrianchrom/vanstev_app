@@ -10,7 +10,7 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Barlow+Condensed:wght@800;900&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="style/style.css?v=1.5.1">
+    <link rel="stylesheet" href="style/style.css?v=1.5.2">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
@@ -1095,8 +1095,28 @@
                 <span>⚠️ Raport braków – wybierz format</span>
                 <button class="modal-close" onclick="closeCertGapsChoiceModal()">×</button>
             </div>
+            <div class="cert-gaps-scope-section">
+                <div class="cert-gaps-scope-label">Kogo uwzględnić w raporcie:</div>
+                <div class="cert-gaps-scope-pills" id="certGapsScopePills">
+                    <button type="button" class="cert-gaps-scope-pill active" data-scope="all" onclick="setCertGapsScope('all')">
+                        👥 Wszyscy (<span id="gapsCountAll">0</span>)
+                    </button>
+                    <button type="button" class="cert-gaps-scope-pill" data-scope="missing_vca" onclick="setCertGapsScope('missing_vca')">
+                        ❌ Brak VCA (<span id="gapsCountVca">0</span>)
+                    </button>
+                    <button type="button" class="cert-gaps-scope-pill" data-scope="missing_scc" onclick="setCertGapsScope('missing_scc')">
+                        ❌ Brak SCC (<span id="gapsCountScc">0</span>)
+                    </button>
+                    <button type="button" class="cert-gaps-scope-pill" data-scope="missing_either" onclick="setCertGapsScope('missing_either')">
+                        ⚠️ Brak VCA lub SCC (<span id="gapsCountEither">0</span>)
+                    </button>
+                    <button type="button" class="cert-gaps-scope-pill" data-scope="missing_both" onclick="setCertGapsScope('missing_both')">
+                        🚫 Brak obu: VCA i SCC (<span id="gapsCountBoth">0</span>)
+                    </button>
+                </div>
+            </div>
             <p class="cert-gaps-choice-desc">
-                Wybierz, jaką listę braków chcesz pobrać:
+                Wybierz format pliku do pobrania:
             </p>
             <div class="cert-gaps-choice-list">
                 <button type="button" class="cert-gaps-choice-btn" onclick="runCertGapsExport('excel')">
@@ -1142,7 +1162,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 
-    <script src="app.js?v=1.5.1"></script>
+    <script src="app.js?v=1.5.2"></script>
 </body>
 
 </html>
