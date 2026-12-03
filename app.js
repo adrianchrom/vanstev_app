@@ -5702,7 +5702,16 @@ async function exportCertificatesGapsToExcel() {
         );
 
         // ===== SHEET 1: Full Matrix (Braki i terminy) =====
-        const sheet = workbook.addWorksheet('Braki i terminy');
+        const sheet = workbook.addWorksheet('Braki i terminy', {
+            pageSetup: {
+                orientation: 'landscape',
+                paperSize: 9,
+                fitToPage: true,
+                fitToWidth: 1,
+                fitToHeight: 0
+            },
+            views: [{ state: 'frozen', xSplit: 4, ySplit: 2 }]
+        });
         const headers = ['Lp.', 'Nazwisko', 'Stanowisko / Position', 'Imię', ...CERT_COLUMNS.map(c => c.label), 'Liczba braków'];
 
         sheet.addRow([`${certTableTitle} – Raport braków i ważności terminów (${todayStr})`]);
@@ -5916,23 +5925,45 @@ async function exportCertificatesGapsToExcel() {
                     } else if (c >= 5) {
                         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
                         cell.font = { bold: true, color: { argb: 'FFB91C1C' } };
-                        cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+                        cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: false };
                     }
                 }
             });
         }
 
+        // Auto-fit column widths so all certificates per person fit cleanly on 1 horizontal line
         sheet.columns.forEach((column, i) => {
-            if (i === 0) column.width = 6;
-            else if (i === 1) column.width = 18;
-            else if (i === 2) column.width = 18;
-            else if (i === 3) column.width = 15;
-            else if (i === headers.length - 1) column.width = 14;
-            else column.width = 24;
+            if (i === 0) {
+                column.width = 5;
+            } else if (i === 1) {
+                column.width = 16;
+            } else if (i === 2) {
+                column.width = 16;
+            } else if (i === 3) {
+                column.width = 14;
+            } else if (i === headers.length - 1) {
+                column.width = 13;
+            } else {
+                let maxLen = String(headers[i] || '').length;
+                for (let r = 3; r <= certEmployees.length + 2; r++) {
+                    const val = sheet.getRow(r).getCell(i + 1).value;
+                    if (val) maxLen = Math.max(maxLen, String(val).length);
+                }
+                column.width = Math.min(Math.max(maxLen + 3, 12), 28);
+            }
         });
 
         // ===== SHEET 2: Summary per person (Podsumowanie braków) =====
-        const sumSheet = workbook.addWorksheet('Podsumowanie braków');
+        const sumSheet = workbook.addWorksheet('Podsumowanie braków', {
+            pageSetup: {
+                orientation: 'landscape',
+                paperSize: 9,
+                fitToPage: true,
+                fitToWidth: 1,
+                fitToHeight: 0
+            },
+            views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }]
+        });
         const sumHeaders = ['Lp.', 'Nazwisko', 'Imię', 'Stanowisko', 'Ile braków', 'Brakujące kolumny (BRAK)', 'Po terminie (ile dni)', 'Ważne / kończące się terminy (za ile dni)'];
 
         sumSheet.addRow([`Podsumowanie braków i terminów pracowników (${todayStr})`]);
@@ -5981,7 +6012,7 @@ async function exportCertificatesGapsToExcel() {
                     bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
                     right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
                 };
-                cell.alignment = { vertical: 'middle', horizontal: (colNumber === 1 || colNumber === 5) ? 'center' : 'left', wrapText: true };
+                cell.alignment = { vertical: 'middle', horizontal: (colNumber === 1 || colNumber === 5) ? 'center' : 'left', wrapText: false };
 
                 if ((colNumber === 5 || colNumber === 6) && item.missingCount > 0) {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDC2626' } };
